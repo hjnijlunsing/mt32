@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+**/build/
+**/.cxx/
+local.properties
+*.rom
+*.ROM
+
+# User-supplied SC-55 ROM dumps
+*.bin
+*.BIN

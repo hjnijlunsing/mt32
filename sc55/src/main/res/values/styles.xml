@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#18191B</item>
+        <item name="android:colorAccent">#B8D56A</item>
+        <item name="android:statusBarColor">#18191B</item>
+        <item name="android:navigationBarColor">#18191B</item>
+    </style>
+</resources>
