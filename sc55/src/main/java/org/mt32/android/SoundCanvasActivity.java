@@ -1,9 +1,14 @@
 package org.mt32.android;
 
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Bundle;
 
 public final class SoundCanvasActivity extends ImmersivePanelActivity {
+    @Override void prepareSynth(Synth synthesizer) {
+        synthesizer.configureAudio(getSystemService(AudioManager.class));
+    }
+
     private static final String VOLUME = "front-panel-volume";
 
     @Override public void onCreate(Bundle state) {

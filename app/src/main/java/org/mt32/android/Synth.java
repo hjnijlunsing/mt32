@@ -1,67 +1,44 @@
 package org.mt32.android;
 
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
-import android.os.Process;
 import java.io.IOException;
 
 final class Synth implements AutoCloseable {
     static { System.loadLibrary("mt32_android"); }
 
     private long handle;
+    private AudioManager audioManager;
     private AudioTrack track;
     private Thread audio;
 
-    void start(RomLibrary.Revision revision) throws IOException {
-        int rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
-        int minimum = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO,
-                AudioFormat.ENCODING_PCM_16BIT);
-        if (minimum <= 0) throw new IOException("Stereo audio is unavailable");
+    void configureAudio(AudioManager audioManager) {
+        this.audioManager = audioManager;
+    }
 
-        long next = open(revision.control.getAbsolutePath(), revision.pcm.getAbsolutePath(), rate);
+    void start(RomLibrary.Revision revision) throws IOException {
+        LowLatencyAudio playback = new LowLatencyAudio(audioManager, "MT32Audio");
+        long next = open(revision.control.getAbsolutePath(), revision.pcm.getAbsolutePath(), playback.rate);
         if (next == 0) throw new IOException("Choose a compatible full control and PCM ROM pair");
-        AudioTrack output = null;
+        close();
+        AudioTrack output;
         try {
-            output = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                    .setBufferSizeInBytes(Math.max(minimum, 2048)).build();
-            output.play();
-        } catch (RuntimeException error) {
-            if (output != null) output.release();
+            output = playback.open(1f);
+        } catch (IOException error) {
             close(next);
-            throw new IOException("Could not start audio", error);
+            throw error;
         }
 
-        close();
         synchronized (this) { handle = next; }
         track = output;
-        AudioTrack activeTrack = output;
-        audio = new Thread(() -> play(activeTrack), "MT-32 audio");
+        audio = new Thread(() -> playback.play(output, this::renderBlock), "MT-32 audio");
         audio.start();
     }
 
-    private void play(AudioTrack output) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        short[] buffer = new short[512];
-        while (!Thread.currentThread().isInterrupted()) {
-            synchronized (this) {
-                if (handle == 0) return;
-                render(handle, buffer);
-            }
-            int offset = 0;
-            while (offset < buffer.length && !Thread.currentThread().isInterrupted()) {
-                int written = output.write(buffer, offset, buffer.length - offset);
-                if (written <= 0) return;
-                offset += written;
-            }
-        }
+    private synchronized boolean renderBlock(short[] buffer) {
+        if (handle == 0) return false;
+        render(handle, buffer);
+        return true;
     }
 
     synchronized void accept(byte[] bytes, int length) {
@@ -111,6 +88,7 @@ final class Synth implements AutoCloseable {
             catch (InterruptedException error) { interrupted = true; }
         }
         track.release();
+        track = null;
         if (interrupted) Thread.currentThread().interrupt();
     }
 

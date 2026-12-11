@@ -1,9 +1,7 @@
 package org.mt32.android;
 
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
-import android.os.Process;
 import java.io.DataInputStream;
 import java.io.IOException;
 
@@ -13,8 +11,13 @@ final class Synth implements AutoCloseable {
     private boolean running;
     private long lastMidi;
     private float volume = 1f;
+    private AudioManager audioManager;
     private AudioTrack track;
     private Thread audio;
+
+    void configureAudio(AudioManager audioManager) {
+        this.audioManager = audioManager;
+    }
 
     void start(RomLibrary.Revision revision) throws IOException {
         byte[] background = new byte[741 * 268 * 4];
@@ -22,50 +25,22 @@ final class Synth implements AutoCloseable {
             asset.readFully(background);
         }
         close();
-        int rate = open(revision.model, revision.filenames, background);
-        if (rate == 0) throw new IOException("Could not load this SC-55 ROM set");
-
-        int minimum = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO,
-                AudioFormat.ENCODING_PCM_16BIT);
-        if (minimum <= 0) throw new IOException("Stereo audio is unavailable");
-        AudioTrack output = null;
-        try {
-            output = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                    .setBufferSizeInBytes(Math.max(minimum, 4096)).build();
-            output.setVolume(volume);
-            output.play();
-        } catch (RuntimeException error) {
-            if (output != null) output.release();
-            throw new IOException("Could not start SC-55 audio", error);
+        LowLatencyAudio playback = new LowLatencyAudio(audioManager, "SC55Audio");
+        if (open(revision.model, revision.filenames, background, playback.rate) == 0) {
+            throw new IOException("Could not load this SC-55 ROM set");
         }
+        AudioTrack output = playback.open(volume);
 
         synchronized (this) { running = true; }
         track = output;
-        AudioTrack activeTrack = output;
-        audio = new Thread(() -> play(activeTrack), "SC-55 audio");
+        audio = new Thread(() -> playback.play(output, this::renderBlock), "SC-55 audio");
         audio.start();
     }
 
-    private void play(AudioTrack output) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        short[] buffer = new short[1024];
-        while (!Thread.currentThread().isInterrupted()) {
-            synchronized (this) {
-                if (!running) return;
-                render(buffer);
-            }
-            int offset = 0;
-            while (offset < buffer.length && !Thread.currentThread().isInterrupted()) {
-                int written = output.write(buffer, offset, buffer.length - offset);
-                if (written <= 0) return;
-                offset += written;
-            }
-        }
+    private synchronized boolean renderBlock(short[] buffer) {
+        if (!running) return false;
+        render(buffer);
+        return true;
     }
 
     synchronized void accept(byte[] bytes, int length) {
@@ -112,10 +87,11 @@ final class Synth implements AutoCloseable {
             catch (InterruptedException error) { interrupted = true; }
         }
         track.release();
+        track = null;
         if (interrupted) Thread.currentThread().interrupt();
     }
 
-    private static native int open(int model, String[] filenames, byte[] background);
+    private static native int open(int model, String[] filenames, byte[] background, int outputRate);
     private static native void render(short[] output);
     private static native boolean midi(byte[] bytes, int length);
     private static native void display(int[] pixels);

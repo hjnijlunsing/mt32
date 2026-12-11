@@ -2,6 +2,7 @@ package org.mt32.android;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Bundle;
 
 public final class SoundFontActivity extends ImmersivePanelActivity {
@@ -10,6 +11,10 @@ public final class SoundFontActivity extends ImmersivePanelActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         synthesizer().setVolume(getPreferences(MODE_PRIVATE).getInt(VOLUME, 100) / 100f);
+    }
+
+    @Override void prepareSynth(Synth synthesizer) {
+        synthesizer.configureAudio(getSystemService(AudioManager.class));
     }
 
     @Override void addLibraryActions() {

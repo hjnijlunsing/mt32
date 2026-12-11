@@ -3,9 +3,13 @@
 #include <string>
 #include "android_core.h"
 #include "mcu.h"
+#include "output_resampler.h"
+
+static OutputResampler resampler;
 
 extern "C" JNIEXPORT jint JNICALL
-Java_org_mt32_android_Synth_open(JNIEnv *env, jclass, jint model, jobjectArray files, jbyteArray background) {
+Java_org_mt32_android_Synth_open(JNIEnv *env, jclass, jint model, jobjectArray files, jbyteArray background,
+                                 jint outputRate) {
     std::array<std::string, 5> filenames;
     std::array<const char *, 5> paths;
     for (size_t i = 0; i < paths.size(); ++i) {
@@ -21,14 +25,17 @@ Java_org_mt32_android_Synth_open(JNIEnv *env, jclass, jint model, jobjectArray f
     int rate = SC55_Open(model == 1 || model == 3, model == 3, model == 2, paths.data(),
                          reinterpret_cast<const uint8_t *>(pixels));
     env->ReleaseByteArrayElements(background, pixels, JNI_ABORT);
+    if (rate > 0) resampler.reset(rate, outputRate);
     return rate;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_mt32_android_Synth_render(JNIEnv *env, jclass, jshortArray output) {
-    std::array<jshort, 1024> samples;
-    SC55_Render(samples.data(), samples.size());
-    env->SetShortArrayRegion(output, 0, samples.size(), samples.data());
+    std::array<jshort, 256> samples;
+    jsize count = env->GetArrayLength(output);
+    if (count <= 0 || count > static_cast<jsize>(samples.size()) || count % 2 != 0) return;
+    resampler.render(samples.data(), count);
+    env->SetShortArrayRegion(output, 0, count, samples.data());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

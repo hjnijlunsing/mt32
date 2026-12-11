@@ -30,9 +30,11 @@ Java_org_mt32_android_Synth_close(JNIEnv *, jclass, jlong handle) {
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_mt32_android_Synth_render(JNIEnv *env, jclass, jlong handle, jshortArray output) {
-    std::array<mt32emu_bit16s, 512> samples;
-    mt32emu_render_bit16s(reinterpret_cast<mt32emu_context>(handle), samples.data(), samples.size() / 2);
-    env->SetShortArrayRegion(output, 0, samples.size(), samples.data());
+    std::array<mt32emu_bit16s, 256> samples;
+    jsize count = env->GetArrayLength(output);
+    if (count > static_cast<jsize>(samples.size()) || count % 2 != 0) return;
+    mt32emu_render_bit16s(reinterpret_cast<mt32emu_context>(handle), samples.data(), count / 2);
+    env->SetShortArrayRegion(output, 0, count, samples.data());
 }
 
 extern "C" JNIEXPORT void JNICALL

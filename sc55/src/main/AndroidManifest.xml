@@ -11,7 +11,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:theme="@style/AppTheme">
-        <activity android:name=".SoundCanvasActivity" android:exported="false"
+        <activity android:name=".SoundCanvasActivity" android:launchMode="singleTask" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity-alias android:name=".MainActivity" android:targetActivity=".SoundCanvasActivity"
             android:exported="true">

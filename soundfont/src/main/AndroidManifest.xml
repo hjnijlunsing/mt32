@@ -11,7 +11,7 @@
         android:icon="@drawable/soundfont_icon"
         android:allowBackup="false"
         android:theme="@style/AppTheme">
-        <activity android:name=".SoundFontActivity" android:exported="false"
+        <activity android:name=".SoundFontActivity" android:exported="false" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity-alias android:name=".MainActivity" android:targetActivity=".SoundFontActivity"
             android:exported="true">

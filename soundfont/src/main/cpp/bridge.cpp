@@ -58,10 +58,12 @@ Java_org_mt32_android_Synth_close(JNIEnv *, jclass, jlong handle) {
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_mt32_android_Synth_render(JNIEnv *env, jclass, jlong handle, jshortArray output) {
-    std::array<jshort, 1024> samples = {};
-    fluid_synth_write_s16(engine(handle).synth, samples.size() / 2,
+    std::array<jshort, 256> samples = {};
+    jsize count = env->GetArrayLength(output);
+    if (count < 2 || count % 2 != 0 || count > static_cast<jsize>(samples.size())) return;
+    fluid_synth_write_s16(engine(handle).synth, count / 2,
                          samples.data(), 0, 2, samples.data(), 1, 2);
-    env->SetShortArrayRegion(output, 0, samples.size(), samples.data());
+    env->SetShortArrayRegion(output, 0, count, samples.data());
 }
 
 extern "C" JNIEXPORT void JNICALL

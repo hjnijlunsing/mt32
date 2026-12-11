@@ -1,16 +1,17 @@
 package org.mt32.android;
 
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
-import android.os.Process;
 import java.io.IOException;
 import java.util.Arrays;
 
 final class Synth implements AutoCloseable {
     static { System.loadLibrary("soundfont_module"); }
 
+    private static final float METER_DECAY_64 = (float) Math.pow(0.94, 64.0 / 512);
+    private static final float METER_DECAY_128 = METER_DECAY_64 * METER_DECAY_64;
+
+    private AudioManager audioManager;
     private final float[] channelPeaks = new float[16];
     private final long[] lastNote = new long[16];
     private long lastMidi;
@@ -22,64 +23,44 @@ final class Synth implements AutoCloseable {
     private AudioTrack track;
     private Thread audio;
 
-    void start(RomLibrary.Revision revision) throws IOException {
-        int rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
-        int minimum = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO,
-                AudioFormat.ENCODING_PCM_16BIT);
-        if (minimum <= 0) throw new IOException("Stereo audio is unavailable");
+    void configureAudio(AudioManager audioManager) {
+        this.audioManager = audioManager;
+    }
 
-        long next = open(revision.file.getAbsolutePath(), rate);
+    void start(RomLibrary.Revision revision) throws IOException {
+        LowLatencyAudio playback = new LowLatencyAudio(audioManager, "SoundFontAudio");
+        long next = open(revision.file.getAbsolutePath(), playback.rate);
         if (next == 0) throw new IOException("FluidSynth could not load " + revision.label);
-        AudioTrack output = null;
+        close();
+        AudioTrack output;
         try {
-            output = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                    .setBufferSizeInBytes(Math.max(minimum, 4096)).build();
-            output.setVolume(gain);
-            output.play();
-        } catch (RuntimeException error) {
-            if (output != null) output.release();
+            output = playback.open(gain);
+        } catch (IOException error) {
             close(next);
-            throw new IOException("Could not start SoundFont audio", error);
+            throw error;
         }
 
-        close();
         synchronized (this) {
             handle = next;
             bankName = revision.label;
         }
         track = output;
-        AudioTrack activeTrack = output;
-        audio = new Thread(() -> play(activeTrack), "SoundFont audio");
+        audio = new Thread(() -> playback.play(output, this::renderBlock), "SoundFont audio");
         audio.start();
     }
 
-    private void play(AudioTrack output) {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        short[] buffer = new short[1024];
-        while (!Thread.currentThread().isInterrupted()) {
-            synchronized (this) {
-                if (handle == 0) return;
-                render(handle, buffer);
-                int peakLeft = 0, peakRight = 0;
-                for (int i = 0; i < buffer.length; i += 2) {
-                    peakLeft = Math.max(peakLeft, Math.abs((int) buffer[i]));
-                    peakRight = Math.max(peakRight, Math.abs((int) buffer[i + 1]));
-                }
-                left = Math.max(left * 0.94f, peakLeft * gain / 32768f);
-                right = Math.max(right * 0.94f, peakRight * gain / 32768f);
-            }
-            int offset = 0;
-            while (offset < buffer.length && !Thread.currentThread().isInterrupted()) {
-                int written = output.write(buffer, offset, buffer.length - offset);
-                if (written <= 0) return;
-                offset += written;
-            }
+    private synchronized boolean renderBlock(short[] buffer) {
+        float meterDecay = buffer.length == 256 ? METER_DECAY_128 : METER_DECAY_64;
+        if (handle == 0) return false;
+        render(handle, buffer);
+        int peakLeft = 0, peakRight = 0;
+        for (int i = 0; i < buffer.length; i += 2) {
+            peakLeft = Math.max(peakLeft, Math.abs((int) buffer[i]));
+            peakRight = Math.max(peakRight, Math.abs((int) buffer[i + 1]));
         }
+        left = Math.max(left * meterDecay, peakLeft * gain / 32768f);
+        right = Math.max(right * meterDecay, peakRight * gain / 32768f);
+        return true;
     }
 
     synchronized void accept(byte[] bytes, int length) {

@@ -131,6 +131,7 @@ public class MainActivity extends Activity {
         networkStatus = label("Network MIDI is off", 14, 0xFFB8B8B4);
         Button networkButton = button("Start network MIDI", () -> toggleNetwork());
         networkButton.setTag("network");
+        prepareSynth(synth);
         roms = new RomLibrary(this);
         availableRevisions = roms.revisions();
         activeRevision = roms.active();
@@ -139,6 +140,8 @@ public class MainActivity extends Activity {
         else if (!availableRevisions.isEmpty()) idle = selectionPrompt();
         ui.post(refresh);
     }
+
+    void prepareSynth(Synth synthesizer) {}
 
     final LcdView frontDisplay() { return lcd; }
 
