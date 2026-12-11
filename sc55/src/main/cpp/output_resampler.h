@@ -52,8 +52,25 @@ public:
             return;
         }
 
+        // Fetch exactly the source frames this block needs. Longer requests
+        // let the core batch PCM ticks without rendering ahead of MIDI input.
+        std::array<short, 512> input;
+        int remaining = framesNeeded + static_cast<int>(
+                (phase + int64_t(count / 2 - 1) * sourceRate) / outputRate);
+        int available = 0;
+        int offset = 0;
         for (int i = 0; i < count; i += 2) {
-            consumeSourceFrames();
+            for (int frame = 0; frame < framesNeeded; ++frame) {
+                if (offset == available) {
+                    available = std::min(remaining, static_cast<int>(input.size() / 2));
+                    SC55_Render(input.data(), 2 * available);
+                    remaining -= available;
+                    offset = 0;
+                }
+                newest = (newest + 1) % TAPS;
+                history[newest] = {input[2 * offset], input[2 * offset + 1]};
+                ++offset;
+            }
             const auto &weights = coefficients[phase * PHASES / outputRate];
             float left = 0;
             float right = 0;
@@ -73,19 +90,6 @@ public:
     }
 
 private:
-    void consumeSourceFrames() {
-        std::array<short, 2 * TAPS> input;
-        while (framesNeeded > 0) {
-            int frames = std::min(framesNeeded, TAPS);
-            SC55_Render(input.data(), 2 * frames);
-            for (int frame = 0; frame < frames; ++frame) {
-                newest = (newest + 1) % TAPS;
-                history[newest] = {input[2 * frame], input[2 * frame + 1]};
-            }
-            framesNeeded -= frames;
-        }
-    }
-
     static short sample(float value) {
         return static_cast<short>(std::lround(std::clamp(value, -32768.0f, 32767.0f)));
     }

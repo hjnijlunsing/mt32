@@ -30,6 +30,13 @@ Java_org_mt32_android_Synth_open(JNIEnv *env, jclass, jint model, jobjectArray f
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_org_mt32_android_Synth_closeCore(JNIEnv *, jclass) {
+#if SC55_PARALLEL_PCM
+    SC55_Close();
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_org_mt32_android_Synth_render(JNIEnv *env, jclass, jshortArray output) {
     std::array<jshort, 256> samples;
     jsize count = env->GetArrayLength(output);

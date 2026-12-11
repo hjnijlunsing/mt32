@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(nuked_sc55_android LANGUAGES CXX)
 
+option(SC55_PARALLEL_PCM "Enable the experimental PCM worker" OFF)
+
 include(FetchContent)
 find_program(PATCH_EXECUTABLE patch REQUIRED)
 FetchContent_Declare(nuked_sc55
@@ -19,6 +21,12 @@ file(COPY "${nuked_sc55_SOURCE_DIR}/src" DESTINATION "${core}")
 execute_process(COMMAND "${PATCH_EXECUTABLE}" -p1 -i "${CMAKE_CURRENT_BINARY_DIR}/android-port.patch"
     WORKING_DIRECTORY "${core}" COMMAND_ERROR_IS_FATAL ANY)
 
+if(SC55_PARALLEL_PCM)
+    configure_file(pcm-worker.patch pcm-worker.patch COPYONLY)
+    execute_process(COMMAND "${PATCH_EXECUTABLE}" -p1 -i "${CMAKE_CURRENT_BINARY_DIR}/pcm-worker.patch"
+        WORKING_DIRECTORY "${core}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 add_library(nuked_sc55_android SHARED bridge.cpp
     "${core}/src/mcu.cpp"
     "${core}/src/mcu_interrupt.cpp"
@@ -30,3 +38,5 @@ add_library(nuked_sc55_android SHARED bridge.cpp
 target_include_directories(nuked_sc55_android PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${core}/src")
 target_compile_features(nuked_sc55_android PRIVATE cxx_std_17)
 target_compile_options(nuked_sc55_android PRIVATE -O2)
+
+target_compile_definitions(nuked_sc55_android PRIVATE SC55_PARALLEL_PCM=$<BOOL:${SC55_PARALLEL_PCM}>)

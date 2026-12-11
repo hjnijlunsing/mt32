@@ -86,12 +86,14 @@ final class Synth implements AutoCloseable {
             try { audio.join(); }
             catch (InterruptedException error) { interrupted = true; }
         }
+        closeCore();
         track.release();
         track = null;
         if (interrupted) Thread.currentThread().interrupt();
     }
 
     private static native int open(int model, String[] filenames, byte[] background, int outputRate);
+    private static native void closeCore();
     private static native void render(short[] output);
     private static native boolean midi(byte[] bytes, int length);
     private static native void display(int[] pixels);

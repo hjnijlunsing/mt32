@@ -1,0 +1,226 @@
+--- a/src/mcu.cpp
++++ b/src/mcu.cpp
+@@ -23,6 +23,7 @@
+ #include "mcu_interrupt.h"
+ #include "mcu_timer.h"
+ #include "pcm.h"
++#include "pcm_worker.h"
+ #include "lcd.h"
+ #include "submcu.h"
+
+@@ -455,6 +456,82 @@
+
+ int rom2_mask = ROM2_SIZE - 1;
+
++// The MCU owns the PCM bus. Between bus accesses, ticks can run
++// on the worker until an interrupt can be observed by the MCU.
++static PcmWorker pcmWorker;
++static uint64_t nextPcmCycle;
++static unsigned pcmPeriod;
++static unsigned samplesPerTick;
++static uint32_t pcmIrqChannels;
++static bool pcmMayInterrupt;
++static bool pcmDeferred;
++
++static void refreshPcmIrq()
++{
++    pcmMayInterrupt = false;
++    if (pcm.irq_assert) return;
++    uint32_t armed = pcm.voice_mask & pcm.voice_mask_pending & pcmIrqChannels;
++    while (armed)
++    {
++        const auto &voice = pcm.ram2[__builtin_ctz(armed)];
++        // Once a keyed voice signals an IRQ, its latch stays set while it
++        // remains keyed, unless the MCU writes its registers.
++        if ((voice[7] & 0x20) == 0 || (voice[8] & 0x4000) == 0)
++        {
++            pcmMayInterrupt = true;
++            return;
++        }
++        armed &= armed - 1;
++    }
++}
++
++static bool canTakePcmIrq()
++{
++    return (dev_register[DEV_P1CR] & 0x20) != 0
++        && ((dev_register[DEV_IPRA] >> 4) & 7) > ((mcu.sr >> 8) & 7);
++}
++
++static void syncPcm()
++{
++    if (!pcmDeferred) return;
++    pcmWorker.flush();
++    pcmDeferred = false;
++    if (pcm.irq_assert)
++    {
++        MCU_Interrupt_SetRequest(INTERRUPT_SOURCE_IRQ0, 1);
++        pcmMayInterrupt = false;
++    }
++}
++
++static void refreshPcmClock()
++{
++    unsigned period = ((pcm.config_reg_3d & 31) + 2) * 25;
++    pcmPeriod = mcu_jv880 ? period * 25 / 29 : period;
++    samplesPerTick = (pcm.config_reg_3c & 0x40) != 0 ? 4 : 2;
++}
++
++static uint8_t readPcm(uint32_t address)
++{
++    syncPcm();
++    uint8_t value = PCM_Read(address);
++    if (address < 4 || address == 0x3e) refreshPcmIrq();
++    return value;
++}
++
++static void writePcm(uint32_t address, uint8_t value)
++{
++    syncPcm();
++    PCM_Write(address, value);
++    if (address == 0x1d)
++    {
++        uint32_t bit = uint32_t(1) << pcm.select_channel;
++        pcmIrqChannels = (pcmIrqChannels & ~bit) | ((value & 1) != 0 ? bit : 0);
++    }
++    if (address < 4 || address == 0x1d || address == 0x1f || address == 0x31)
++        refreshPcmIrq();
++    if (address == 0x3c || address == 0x3d) refreshPcmClock();
++}
++
+ uint8_t MCU_Read(uint32_t address)
+ {
+     uint32_t address_rom = address & 0x3ffff;
+@@ -475,7 +552,7 @@
+                 uint16_t base = mcu_jv880 ? 0xf000 : 0xe000;
+                 if (address >= base && address < (base | 0x400))
+                 {
+-                    ret = PCM_Read(address & 0x3f);
++                    ret = readPcm(address & 0x3f);
+                 }
+                 else if (!mcu_scb55 && address >= 0xec00 && address < 0xf000)
+                 {
+@@ -511,7 +588,7 @@
+             {
+                 if (address >= 0xe000 && address < 0xe040)
+                 {
+-                    ret = PCM_Read(address & 0x3f);
++                    ret = readPcm(address & 0x3f);
+                 }
+                 else if (address >= 0xff80)
+                 {
+@@ -694,7 +771,7 @@
+                 }
+                 else if (address >= (base | 0x000) && address < (base | 0x400))
+                 {
+-                    PCM_Write(address & 0x3f, value);
++                    writePcm(address & 0x3f, value);
+                 }
+                 else if (!mcu_scb55 && address >= 0xec00 && address < 0xf000)
+                 {
+@@ -722,7 +799,7 @@
+             {
+                 if (address >= 0xe000 && address < 0xe040)
+                 {
+-                    PCM_Write(address & 0x3f, value);
++                    writePcm(address & 0x3f, value);
+                 }
+                 else if (address >= 0xff80)
+                 {
+@@ -895,10 +972,13 @@
+     // printf("tx:%x\n", dev_register[DEV_TDR]);
+ }
+
+-static void step()
++static unsigned step()
+ {
+     if (!mcu.ex_ignore)
++    {
++        if (pcmDeferred && pcmMayInterrupt && canTakePcmIrq()) syncPcm();
+         MCU_Interrupt_Handle();
++    }
+     else
+         mcu.ex_ignore = 0;
+
+@@ -910,7 +990,27 @@
+     // if (mcu.cycles % 24000000 == 0)
+     //     printf("seconds: %i\n", (int)(mcu.cycles / 24000000));
+
+-    PCM_Update(mcu.cycles);
++    unsigned samples = 0;
++    if (nextPcmCycle < mcu.cycles)
++    {
++        if (mcu_jv880 || (pcmMayInterrupt && canTakePcmIrq()))
++        {
++            syncPcm();
++            PCM_Update(mcu.cycles);
++            if (!mcu_jv880 && pcm.irq_assert)
++            {
++                MCU_Interrupt_SetRequest(INTERRUPT_SOURCE_IRQ0, 1);
++                pcmMayInterrupt = false;
++            }
++        }
++        else
++        {
++            pcmWorker.schedule(nextPcmCycle + 1, pcmPeriod);
++            pcmDeferred = true;
++        }
++        samples = samplesPerTick;
++        nextPcmCycle += pcmPeriod;
++    }
+
+     TIMER_Clock(mcu.cycles);
+
+@@ -936,6 +1036,7 @@
+             }
+         }
+     }
++    return samples;
+ }
+
+ void SC55_Render(short *samples, int size)
+@@ -949,8 +1050,11 @@
+         output[outputUsed++] = leftover[1];
+         hasLeftover = false;
+     }
+-    for (int steps = 0; outputUsed < size && steps < size * 100; ++steps)
+-        step();
++    pcmWorker.start();
++    int scheduled = outputUsed;
++    for (int steps = 0; scheduled < size && steps < size * 100; ++steps)
++        scheduled += step();
++    syncPcm();
+     std::fill(samples + outputUsed, samples + size, 0);
+     output = nullptr;
+ }
+@@ -1130,5 +1234,15 @@
+     MCU_Reset();
+     SM_Reset();
+     PCM_Reset();
++    pcmIrqChannels = 0;
++    pcmDeferred = false;
++    refreshPcmIrq();
++    refreshPcmClock();
++    nextPcmCycle = pcm.cycles;
+     return mk1 ? 64000 : 66207;
+ }
++
++void SC55_Close()
++{
++    pcmWorker.stop();
++}
+--- a/src/pcm.cpp
++++ b/src/pcm.cpp
+@@ -1423,10 +1423,10 @@
+                     ram2[8] |= 0x4000;
+                 pcm.irq_assert = 1;
+                 pcm.irq_channel = slot;
++                // For SC-55, the MCU publishes the latched IRQ after
++                // synchronizing with the PCM worker.
+                 if (mcu_jv880)
+                     MCU_GA_SetGAInt(5, 1);
+-                else
+-                    MCU_Interrupt_SetRequest(INTERRUPT_SOURCE_IRQ0, 1);
+             }
+
+             int volmul1 = 0;

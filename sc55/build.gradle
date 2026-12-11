@@ -1,4 +1,6 @@
 plugins { id 'com.android.application' }
+
+def parallelPcm = providers.gradleProperty('sc55ParallelPcm').map { it.toBoolean() }.getOrElse(false)
 android {
     namespace 'org.mt32.android'
     sourceSets.main.java.srcDir '../common/src/main/java'
@@ -13,7 +15,8 @@ android {
         versionName '1.1'
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                        "-DSC55_PARALLEL_PCM=${parallelPcm ? 'ON' : 'OFF'}"
             }
         }
     }
