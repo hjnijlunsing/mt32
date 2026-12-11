@@ -2,6 +2,20 @@
 
 An Android MIDI synthesizer based on Munt's libmt32emu. The front panel uses Munt's 20-character display state and MIDI MESSAGE indicator, including patch names, part activity, and Roland SysEx display messages.
 
+## Screenshots during MIDI playback
+
+### MT-32
+
+![MT-32 immersive front panel showing active parts and the part, sound, and volume controls](docs/screenshots/mt32.png)
+
+### SC-55
+
+![SC-55 immersive front panel showing the Sound Canvas LCD and hardware-style controls](docs/screenshots/sc55.png)
+
+### SoundFont Module
+
+![SoundFont Module immersive front panel showing GeneralUser GS, active MIDI channels, and stereo output meters](docs/screenshots/soundfont.png)
+
 ## Build
 
 Use JDK 17, Android SDK Platform 35, SDK Build Tools 34.0.0, NDK 27.0.12077973, and CMake 3.22.1. The wrapper uses Gradle 8.9. Set `ANDROID_HOME` to the SDK path or open the project in Android Studio. CMake downloads the pinned libmt32emu 2.7.2 source during the first build.
