@@ -23,3 +23,5 @@ The app accepts USB MIDI host, Android USB MIDI gadget, Bluetooth LE MIDI, Apple
 The test banks were [GeneralUser GS](https://www.schristiancollins.com/generaluser.php) and [Arachno SoundFont](https://www.arachnosoft.com/main/download.php?id=soundfont-sf2). Neither bank is included in the repository or APK.
 
 The app dynamically links the [FluidSynth Android 2.6.3 SDK](https://github.com/FluidSynth/fluidsynth/releases/tag/v2.6.3). The APK carries upstream license texts for FluidSynth and the native dependencies packaged with it. To rebuild with a compatible modified library, replace the pinned Android SDK with a locally built SDK of the same layout by setting the CMake cache variable `FETCHCONTENT_SOURCE_DIR_FLUID_ANDROID`.
+
+See the [third-party notices](../THIRD_PARTY_NOTICES.md) for FluidSynth's contributor credits and exact versions, sources, and licenses of its bundled libraries.

@@ -1,3 +1,6 @@
+Android PCM worker adaptation by Harm Jan Nijlunsing and contributors, dated 2026-12-11.
+Based on Nuked-SC55 by nukeykt and contributors. See the upstream GPL notices.
+
 --- a/src/mcu.cpp
 +++ b/src/mcu.cpp
 @@ -23,6 +23,7 @@

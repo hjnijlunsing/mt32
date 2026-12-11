@@ -39,3 +39,9 @@ The separate [SC-55 app](sc55/README.md) runs Nuked-SC55 with the same MIDI tran
 ## SoundFont Module
 
 The separate [SoundFont Module app](soundfont/README.md) uses FluidSynth with user-supplied SF2 banks and the same MIDI transports.
+
+## Credits and licensing
+
+The Android apps are possible thanks to the teams behind [Munt](https://github.com/munt/munt), [Nuked-SC55](https://github.com/nukeykt/Nuked-SC55), and [FluidSynth](https://github.com/FluidSynth/fluidsynth).
+
+The original Android code is licensed under GPL-2.0-or-later. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for individual credits, pinned dependency sources, and the licenses for upstream code, libraries, and assets.

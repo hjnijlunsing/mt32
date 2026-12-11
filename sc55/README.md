@@ -13,3 +13,5 @@ Tap the LCD or **Full screen** to open the front panel without interrupting MIDI
 The network listeners use UDP 5004–5005 for RTP-MIDI and UDP 5006 for raw MIDI, with Bonjour session name **SC-55**. Stop the network listener in one emulator before enabling it in the other, since both use the same ports.
 
 The SC-55 Android port and corresponding source are available under GPL-2.0-or-later. The Android port patch and JNI bridge are under `src/main/cpp`. The build fetches the pinned [Nuked-SC55 source](https://github.com/nukeykt/Nuked-SC55/tree/0410d61474da6c013761625e2e27e4cf7643d2e0). The APK includes the upstream license.
+
+See the [third-party notices](../THIRD_PARTY_NOTICES.md) for the pinned Nuked-SC55 credits and LCD background provenance.

@@ -1,3 +1,6 @@
+Android port by Harm Jan Nijlunsing and contributors, dated 2026-12-10.
+Based on Nuked-SC55 by nukeykt and contributors. See the upstream GPL notices.
+
 diff --git a/src/lcd.cpp b/src/lcd.cpp
 index c579a0e..107c451 100644
 --- a/src/lcd.cpp
