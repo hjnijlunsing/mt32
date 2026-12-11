@@ -35,3 +35,7 @@ The emulator runs in the activity. It accepts one Android MIDI port at a time al
 ## SC-55
 
 The separate [SC-55 app](sc55/README.md) runs Nuked-SC55 with the same MIDI transports.
+
+## SoundFont Module
+
+The separate [SoundFont Module app](soundfont/README.md) uses FluidSynth with user-supplied SF2 banks and the same MIDI transports.

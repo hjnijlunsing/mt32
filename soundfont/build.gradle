@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'org.mt32.android'
+    sourceSets.main.java.srcDir '../common/src/main/java'
+    compileSdk 35
+    ndkVersion '27.0.12077973'
+
+    defaultConfig {
+        applicationId 'org.soundfont.android'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DANDROID_STL=c++_shared'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+}

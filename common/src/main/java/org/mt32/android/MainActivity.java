@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private NsdManager.RegistrationListener advertisement;
     private BluetoothLeScanner scanner;
     private ScanCallback scan;
-    private String idle = "Select ROM folder";
+    private String idle;
     private String modelName;
 
     private final Runnable refresh = new Runnable() {
@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        idle = libraryPrompt();
         modelName = getApplicationInfo().loadLabel(getPackageManager()).toString();
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         midi = getSystemService(MidiManager.class);
@@ -120,8 +121,9 @@ public class MainActivity extends Activity {
         midiLamp = label("●  MIDI MESSAGE", 11, 0xFF838574);
         midiLamp.setLetterSpacing(0.10f);
 
-        folderButton = button("Choose ROM folder", this::chooseRomFolder);
-        revisionButton = button("Select revision", this::chooseRevision);
+        folderButton = button(libraryButton(false), this::chooseRomFolder);
+        addLibraryActions();
+        revisionButton = button(selectionPrompt(), this::chooseRevision);
         button("Restart synthesizer", this::startSynth);
         button("USB / Android MIDI input", this::chooseAndroidMidi);
         button("Scan for Bluetooth MIDI", this::requestBle);
@@ -134,7 +136,7 @@ public class MainActivity extends Activity {
         activeRevision = roms.active();
         updateRomButtons();
         if (activeRevision != null) startSynth();
-        else if (!availableRevisions.isEmpty()) idle = "Select revision";
+        else if (!availableRevisions.isEmpty()) idle = selectionPrompt();
         ui.post(refresh);
     }
 
@@ -157,7 +159,7 @@ public class MainActivity extends Activity {
         return view;
     }
 
-    private Button button(String text, Runnable click) {
+    final Button button(String text, Runnable click) {
         Button view = new Button(this);
         view.setText(text);
         view.setAllCaps(false);
@@ -167,14 +169,29 @@ public class MainActivity extends Activity {
     }
 
     private void updateRomButtons() {
-        folderButton.setText(availableRevisions.isEmpty() ? "Choose ROM folder" : "Change ROM folder");
-        revisionButton.setText(activeRevision == null ? "Select revision" : activeRevision.label);
+        folderButton.setText(libraryButton(!availableRevisions.isEmpty()));
+        revisionButton.setText(activeRevision == null ? selectionPrompt() : activeRevision.label);
         revisionButton.setEnabled(!availableRevisions.isEmpty());
     }
 
     private void chooseRomFolder() {
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), ROM_FOLDER);
+        launchLibraryPicker(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+    }
+
+    void addLibraryActions() {}
+    String libraryPrompt() { return "Select ROM folder"; }
+    String libraryButton(boolean imported) { return imported ? "Change ROM folder" : "Choose ROM folder"; }
+    String selectionPrompt() { return "Select revision"; }
+    String selectionTitle() { return "Synthesizer revision"; }
+    String importStatus() { return "Scanning ROM folder…"; }
+    String importError() { return "Could not read the ROM folder"; }
+    String missingLibrary() { return "Choose a ROM folder and select a revision first"; }
+    String synthError() { return "ROM / audio error"; }
+
+    final void launchLibraryPicker(Intent picker) {
+        if (folderButton.isEnabled()) {
+            startActivityForResult(picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), ROM_FOLDER);
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -182,7 +199,7 @@ public class MainActivity extends Activity {
         if (request != ROM_FOLDER || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri folder = data.getData();
         folderButton.setEnabled(false);
-        folderButton.setText("Scanning ROM folder…");
+        folderButton.setText(importStatus());
         romScanner.execute(() -> {
             try {
                 List<RomLibrary.Revision> revisions = roms.importFolder(folder);
@@ -190,7 +207,7 @@ public class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     availableRevisions = revisions;
                     roms.saveCatalog(revisions);
-                    if (activeRevision == null) idle = "Select revision";
+                    if (activeRevision == null) idle = selectionPrompt();
                     folderButton.setEnabled(true);
                     updateRomButtons();
                     chooseRevision();
@@ -200,7 +217,7 @@ public class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     folderButton.setEnabled(true);
                     updateRomButtons();
-                    notice(error instanceof IOException ? error.getMessage() : "Could not read the ROM folder");
+                    notice(error instanceof IOException ? error.getMessage() : importError());
                 });
             }
         });
@@ -215,7 +232,7 @@ public class MainActivity extends Activity {
             if (activeRevision != null && revision.id.equals(activeRevision.id)) checked = i;
         }
         List<RomLibrary.Revision> choices = availableRevisions;
-        new AlertDialog.Builder(this).setTitle("Synthesizer revision")
+        new AlertDialog.Builder(this).setTitle(selectionTitle())
                 .setSingleChoiceItems(names, checked, (dialog, index) -> {
                     dialog.dismiss();
                     RomLibrary.Revision revision = choices.get(index);
@@ -230,7 +247,7 @@ public class MainActivity extends Activity {
 
     private void startSynth() {
         if (activeRevision == null) {
-            notice("Choose a ROM folder and select a revision first");
+            notice(missingLibrary());
             return;
         }
         startSynth(activeRevision);
@@ -242,7 +259,7 @@ public class MainActivity extends Activity {
             idle = "";
             return true;
         } catch (IOException error) {
-            idle = "ROM / audio error";
+            idle = synthError();
             notice(error.getMessage());
             return false;
         }

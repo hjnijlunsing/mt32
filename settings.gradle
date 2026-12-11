@@ -3,3 +3,4 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = 'MT32Android'
 include ':app'
 include ':sc55'
+include ':soundfont'

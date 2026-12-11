@@ -9,3 +9,6 @@ local.properties
 # User-supplied SC-55 ROM dumps
 *.bin
 *.BIN
+
+# User-supplied SoundFont banks
+*.[sS][fF]2
